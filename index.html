@@ -12,128 +12,298 @@
     }
     main { max-width: 600px; margin: auto; }
     h1 { color: #8ee3a1; }
+    .tabs { display: flex; gap: 8px; margin: 20px 0; }
+    .tabs button { margin: 0; background: #26332b; color: white; }
+    .tabs button.active { background: #8ee3a1; color: #102016; }
     .card {
       background: #1b251f; padding: 16px; border-radius: 14px;
       margin: 14px 0;
     }
     label { display: block; margin: 12px 0 5px; }
-    input, button {
+    input, select, button {
       width: 100%; padding: 12px; border-radius: 9px;
       border: 1px solid #405047; font: inherit;
     }
-    input { background: #101713; color: white; }
+    input, select { background: #101713; color: white; }
     button {
       margin-top: 14px; background: #8ee3a1; color: #102016;
-      border: 0; font-weight: 700;
+      border: 0; font-weight: 700; cursor: pointer;
     }
-    .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tabs button { flex: 1; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .hidden { display: none; }
     .muted { color: #b5c1b8; font-size: 14px; }
-    .record { border-top: 1px solid #405047; padding: 10px 0; }
+    .record { border-top: 1px solid #405047; padding: 12px 0; }
+    .delete {
+      background: #49302c; color: #ffd5cb; width: auto;
+      padding: 7px 10px; margin-top: 8px;
+    }
   </style>
 </head>
 <body>
 <main>
   <h1>Meu Treino 💪</h1>
-  <p class="muted">Registre suas séries e acompanhe a progressão.</p>
 
-  <form id="workout" class="card">
-    <label for="exercise">Exercício</label>
-    <input id="exercise" placeholder="Ex.: agachamento" required>
+  <nav class="tabs">
+    <button type="button" class="active" data-tab="routineTab">Rotina</button>
+    <button type="button" data-tab="workoutTab">Registrar</button>
+    <button type="button" data-tab="historyTab">Histórico</button>
+  </nav>
 
-    <div class="sets">
-      <div>
-        <label for="weight">Carga (kg)</label>
-        <input id="weight" type="number" min="0" step="0.5" required>
-      </div>
-      <div>
-        <label for="increment">Aumento sugerido (kg)</label>
-        <input id="increment" type="number" min="0.1" step="0.1" value="2.5" required>
-      </div>
+  <section id="routineTab">
+    <div class="card">
+      <h2>Adicionar à rotina</h2>
+      <form id="routineForm">
+        <label for="routineName">Nome do exercício</label>
+        <input id="routineName" placeholder="Ex.: agachamento" required>
+
+        <label for="routineType">Tipo de exercício</label>
+        <select id="routineType">
+          <option value="weight">Com peso</option>
+          <option value="bodyweight">Peso do corpo</option>
+          <option value="time">Por tempo</option>
+        </select>
+
+        <div class="grid">
+          <div>
+            <label for="routineSets">Séries</label>
+            <input id="routineSets" type="number" min="1" max="10" value="3" required>
+          </div>
+          <div id="repsField">
+            <label for="routineReps">Reps por série</label>
+            <input id="routineReps" type="number" min="1" value="10">
+          </div>
+          <div id="weightField">
+            <label for="routineWeight">Carga (kg)</label>
+            <input id="routineWeight" type="number" min="0" step="0.5" value="0">
+          </div>
+          <div id="timeField" class="hidden">
+            <label for="routineTime">Tempo por série (segundos)</label>
+            <input id="routineTime" type="number" min="1" value="30">
+          </div>
+        </div>
+
+        <button type="submit">Adicionar exercício</button>
+      </form>
     </div>
 
-    <div class="sets">
-      <div>
-        <label for="targetSets">Número de séries</label>
-        <input id="targetSets" type="number" min="1" max="10" value="3" required>
-      </div>
-      <div>
-        <label for="targetReps">Meta de reps por série</label>
-        <input id="targetReps" type="number" min="1" max="100" value="12" required>
-      </div>
+    <div class="card">
+      <h2>Sua rotina</h2>
+      <div id="routineList"></div>
     </div>
+  </section>
 
-    <div id="repInputs"></div>
-    <button type="submit">Salvar treino</button>
-  </form>
+  <section id="workoutTab" class="hidden">
+    <div class="card">
+      <h2>Registrar treino</h2>
+      <form id="workoutForm">
+        <label for="exerciseSelect">Exercício da rotina</label>
+        <select id="exerciseSelect"></select>
 
-  <section class="card">
-    <h2>Histórico</h2>
-    <div id="history"></div>
+        <div class="grid">
+          <div>
+            <label for="actualWeight">Carga usada (kg)</label>
+            <input id="actualWeight" type="number" min="0" step="0.5">
+          </div>
+          <div>
+            <label for="increment">Aumento sugerido (kg)</label>
+            <input id="increment" type="number" min="0.1" step="0.1" value="2.5">
+          </div>
+        </div>
+
+        <div id="actualInputs"></div>
+        <button type="submit">Salvar treino</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="historyTab" class="hidden">
+    <div class="card">
+      <h2>Histórico</h2>
+      <div id="history"></div>
+    </div>
   </section>
 </main>
 
 <script>
   const $ = id => document.getElementById(id);
+  let routine = JSON.parse(localStorage.getItem("routine") || "[]");
   let workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
 
-  function makeRepInputs() {
-    const count = Math.max(1, Math.min(10, Number($("targetSets").value) || 1));
-    $("repInputs").innerHTML = "<label>Repetições feitas em cada série</label>" +
-      '<div class="sets">' + Array.from({length: count}, (_, i) =>
-        `<input aria-label="Série ${i + 1}" class="reps" type="number" min="0" placeholder="Série ${i + 1}" required>`
-      ).join("") + "</div>";
-  }
-
-  function render() {
-    $("history").innerHTML = workouts.length
-      ? workouts.slice().reverse().map(w =>
-          `<div class="record">
-            <strong>${escapeHtml(w.exercise)}</strong> — ${w.date}<br>
-            ${w.weight} kg · reps: ${w.reps.join(", ")}<br>
-            <span class="muted">${escapeHtml(w.suggestion)}</span>
-          </div>`
-        ).join("")
-      : '<p class="muted">Seus treinos salvos aparecerão aqui.</p>';
-  }
-
   function escapeHtml(text) {
-    return text.replace(/[&<>"']/g, c =>
+    return String(text).replace(/[&<>"']/g, c =>
       ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]
     );
   }
 
-  $("targetSets").addEventListener("input", makeRepInputs);
-  makeRepInputs();
-  render();
+  function typeName(type) {
+    return type === "weight" ? "Com peso" :
+           type === "bodyweight" ? "Peso do corpo" : "Por tempo";
+  }
 
-  $("workout").addEventListener("submit", event => {
-    event.preventDefault();
+  function routineDetails(item) {
+    if (item.type === "time") return `${item.sets} séries · ${item.time}s`;
+    const reps = `${item.sets} séries · ${item.reps} reps`;
+    return item.type === "weight"
+      ? `${reps} · ${item.weight} kg`
+      : `${reps} · peso do corpo`;
+  }
 
-    const exercise = $("exercise").value.trim();
-    const weight = Number($("weight").value);
-    const increment = Number($("increment").value);
-    const targetReps = Number($("targetReps").value);
-    const reps = [...document.querySelectorAll(".reps")].map(input => Number(input.value));
+  function renderRoutine() {
+    $("routineList").innerHTML = routine.length
+      ? routine.map((item, i) => `
+          <div class="record">
+            <strong>${escapeHtml(item.name)}</strong>
+            <div class="muted">${typeName(item.type)} · ${routineDetails(item)}</div>
+            <button type="button" class="delete" data-delete="${i}">Remover</button>
+          </div>
+        `).join("")
+      : '<p class="muted">Ainda não há exercícios. Adicione um acima.</p>';
 
-    const hitTarget = reps.every(n => n >= targetReps);
-    const suggestion = hitTarget
-      ? `Você atingiu a meta em todas as séries. Sugestão para a próxima sessão: ${weight + increment} kg. Confirme que a execução foi boa antes de aumentar.`
-      : "Meta não atingida em todas as séries: mantenha a carga e tente novamente.";
-
-    workouts.push({
-      exercise, weight, reps, suggestion,
-      date: new Date().toLocaleDateString("pt-BR")
+    $("routineList").querySelectorAll("[data-delete]").forEach(button => {
+      button.addEventListener("click", () => {
+        routine.splice(Number(button.dataset.delete), 1);
+        saveRoutine();
+      });
     });
 
-    localStorage.setItem("workouts", JSON.stringify(workouts));
-    render();
-    event.target.reset();
-    $("targetSets").value = 3;
-    $("targetReps").value = 12;
-    $("increment").value = 2.5;
-    makeRepInputs();
+    $("exerciseSelect").innerHTML = routine.length
+      ? routine.map((item, i) =>
+          `<option value="${i}">${escapeHtml(item.name)}</option>`
+        ).join("")
+      : '<option value="">Adicione exercícios à rotina primeiro</option>';
+
+    updateWorkoutInputs();
+  }
+
+  function saveRoutine() {
+    localStorage.setItem("routine", JSON.stringify(routine));
+    renderRoutine();
+  }
+
+  function updateTypeFields() {
+    const type = $("routineType").value;
+    $("repsField").classList.toggle("hidden", type === "time");
+    $("weightField").classList.toggle("hidden", type !== "weight");
+    $("timeField").classList.toggle("hidden", type !== "time");
+  }
+
+  function updateWorkoutInputs() {
+    const item = routine[Number($("exerciseSelect").value)];
+    if (!item) {
+      $("actualInputs").innerHTML = "";
+      return;
+    }
+
+    $("actualWeight").value = item.type === "weight" ? item.weight : "";
+    $("actualWeight").parentElement.classList.toggle("hidden", item.type !== "weight");
+
+    $("actualInputs").innerHTML = Array.from({length: item.sets}, (_, i) => {
+      if (item.type === "time") {
+        return `<label>Série ${i + 1} — segundos</label>
+          <input class="actualValue" type="number" min="0" placeholder="${item.time}" required>`;
+      }
+      return `<label>Série ${i + 1} — repetições</label>
+        <input class="actualValue" type="number" min="0" placeholder="${item.reps}" required>`;
+    }).join("");
+  }
+
+  function renderHistory() {
+    $("history").innerHTML = workouts.length
+      ? workouts.slice().reverse().map(w => `
+          <div class="record">
+            <strong>${escapeHtml(w.name)}</strong> — ${w.date}<br>
+            <span class="muted">${typeName(w.type)} · ${escapeHtml(w.details)}</span><br>
+            <span class="muted">${escapeHtml(w.suggestion)}</span>
+          </div>
+        `).join("")
+      : '<p class="muted">Seus treinos salvos aparecerão aqui.</p>';
+  }
+
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.addEventListener("click", () => {
+      document.querySelectorAll("main > section").forEach(section =>
+        section.classList.add("hidden")
+      );
+      $(button.dataset.tab).classList.remove("hidden");
+      document.querySelectorAll("[data-tab]").forEach(b => b.classList.remove("active"));
+      button.classList.add("active");
+    });
   });
+
+  $("routineType").addEventListener("change", updateTypeFields);
+  $("exerciseSelect").addEventListener("change", updateWorkoutInputs);
+
+  $("routineForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const type = $("routineType").value;
+    routine.push({
+      name: $("routineName").value.trim(),
+      type,
+      sets: Number($("routineSets").value),
+      reps: Number($("routineReps").value) || 0,
+      weight: Number($("routineWeight").value) || 0,
+      time: Number($("routineTime").value) || 0
+    });
+    event.target.reset();
+    $("routineSets").value = 3;
+    $("routineReps").value = 10;
+    $("routineWeight").value = 0;
+    $("routineTime").value = 30;
+    updateTypeFields();
+    saveRoutine();
+  });
+
+  $("workoutForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const item = routine[Number($("exerciseSelect").value)];
+    if (!item) return;
+
+    const values = [...document.querySelectorAll(".actualValue")]
+      .map(input => Number(input.value));
+    const weight = Number($("actualWeight").value) || 0;
+    let details = "";
+    let suggestion = "Treino registrado.";
+
+    if (item.type === "time") {
+      details = `${values.join(", ")} segundos`;
+      if (values.every(value => value >= item.time)) {
+        suggestion = "Você alcançou o tempo planejado em todas as séries.";
+      } else {
+        suggestion = "Continue tentando alcançar o tempo planejado.";
+      }
+    } else {
+      details = item.type === "weight"
+        ? `${weight} kg · ${values.join(", ")} reps`
+        : `Peso do corpo · ${values.join(", ")} reps`;
+
+      if (item.type === "weight" && values.every(value => value >= item.reps)) {
+        const nextWeight = weight + Number($("increment").value);
+        suggestion = `Meta atingida em todas as séries. Sugestão: ${nextWeight} kg na próxima sessão. Confirme a execução antes de aumentar.`;
+      } else if (values.every(value => value >= item.reps)) {
+        suggestion = "Meta de repetições atingida em todas as séries.";
+      } else {
+        suggestion = "Meta não atingida em todas as séries; tente novamente na próxima sessão.";
+      }
+    }
+
+    workouts.push({
+      name: item.name,
+      type: item.type,
+      details,
+      suggestion,
+      date: new Date().toLocaleDateString("pt-BR")
+    });
+    localStorage.setItem("workouts", JSON.stringify(workouts));
+    renderHistory();
+    alert("Treino salvo!");
+  });
+
+  updateTypeFields();
+  renderRoutine();
+  renderHistory();
 </script>
 </body>
 </html>
+
 
