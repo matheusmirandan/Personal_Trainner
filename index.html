@@ -1,1 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meu Treino</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 20px; background: #101713; color: #f2f5f2;
+      font: 16px system-ui, sans-serif;
+    }
+    main { max-width: 600px; margin: auto; }
+    h1 { color: #8ee3a1; }
+    .card {
+      background: #1b251f; padding: 16px; border-radius: 14px;
+      margin: 14px 0;
+    }
+    label { display: block; margin: 12px 0 5px; }
+    input, button {
+      width: 100%; padding: 12px; border-radius: 9px;
+      border: 1px solid #405047; font: inherit;
+    }
+    input { background: #101713; color: white; }
+    button {
+      margin-top: 14px; background: #8ee3a1; color: #102016;
+      border: 0; font-weight: 700;
+    }
+    .sets { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .muted { color: #b5c1b8; font-size: 14px; }
+    .record { border-top: 1px solid #405047; padding: 10px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Meu Treino 💪</h1>
+  <p class="muted">Registre suas séries e acompanhe a progressão.</p>
+
+  <form id="workout" class="card">
+    <label for="exercise">Exercício</label>
+    <input id="exercise" placeholder="Ex.: agachamento" required>
+
+    <div class="sets">
+      <div>
+        <label for="weight">Carga (kg)</label>
+        <input id="weight" type="number" min="0" step="0.5" required>
+      </div>
+      <div>
+        <label for="increment">Aumento sugerido (kg)</label>
+        <input id="increment" type="number" min="0.1" step="0.1" value="2.5" required>
+      </div>
+    </div>
+
+    <div class="sets">
+      <div>
+        <label for="targetSets">Número de séries</label>
+        <input id="targetSets" type="number" min="1" max="10" value="3" required>
+      </div>
+      <div>
+        <label for="targetReps">Meta de reps por série</label>
+        <input id="targetReps" type="number" min="1" max="100" value="12" required>
+      </div>
+    </div>
+
+    <div id="repInputs"></div>
+    <button type="submit">Salvar treino</button>
+  </form>
+
+  <section class="card">
+    <h2>Histórico</h2>
+    <div id="history"></div>
+  </section>
+</main>
+
+<script>
+  const $ = id => document.getElementById(id);
+  let workouts = JSON.parse(localStorage.getItem("workouts") || "[]");
+
+  function makeRepInputs() {
+    const count = Math.max(1, Math.min(10, Number($("targetSets").value) || 1));
+    $("repInputs").innerHTML = "<label>Repetições feitas em cada série</label>" +
+      '<div class="sets">' + Array.from({length: count}, (_, i) =>
+        `<input aria-label="Série ${i + 1}" class="reps" type="number" min="0" placeholder="Série ${i + 1}" required>`
+      ).join("") + "</div>";
+  }
+
+  function render() {
+    $("history").innerHTML = workouts.length
+      ? workouts.slice().reverse().map(w =>
+          `<div class="record">
+            <strong>${escapeHtml(w.exercise)}</strong> — ${w.date}<br>
+            ${w.weight} kg · reps: ${w.reps.join(", ")}<br>
+            <span class="muted">${escapeHtml(w.suggestion)}</span>
+          </div>`
+        ).join("")
+      : '<p class="muted">Seus treinos salvos aparecerão aqui.</p>';
+  }
+
+  function escapeHtml(text) {
+    return text.replace(/[&<>"']/g, c =>
+      ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]
+    );
+  }
+
+  $("targetSets").addEventListener("input", makeRepInputs);
+  makeRepInputs();
+  render();
+
+  $("workout").addEventListener("submit", event => {
+    event.preventDefault();
+
+    const exercise = $("exercise").value.trim();
+    const weight = Number($("weight").value);
+    const increment = Number($("increment").value);
+    const targetReps = Number($("targetReps").value);
+    const reps = [...document.querySelectorAll(".reps")].map(input => Number(input.value));
+
+    const hitTarget = reps.every(n => n >= targetReps);
+    const suggestion = hitTarget
+      ? `Você atingiu a meta em todas as séries. Sugestão para a próxima sessão: ${weight + increment} kg. Confirme que a execução foi boa antes de aumentar.`
+      : "Meta não atingida em todas as séries: mantenha a carga e tente novamente.";
+
+    workouts.push({
+      exercise, weight, reps, suggestion,
+      date: new Date().toLocaleDateString("pt-BR")
+    });
+
+    localStorage.setItem("workouts", JSON.stringify(workouts));
+    render();
+    event.target.reset();
+    $("targetSets").value = 3;
+    $("targetReps").value = 12;
+    $("increment").value = 2.5;
+    makeRepInputs();
+  });
+</script>
+</body>
+</html>
 
